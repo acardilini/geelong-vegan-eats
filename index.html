@@ -24,7 +24,7 @@
         /* Map container */
         #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 10; }
         
-        /* Overlay layer to hold UI elements above the map without blocking dragging */
+        /* Overlay layer to hold UI elements above the map */
         .ui-layer { position: relative; z-index: 1000; pointer-events: none; height: 100%; width: 100%; display: flex; flex-direction: column; }
         .pointer-events-auto { pointer-events: auto; }
         
@@ -35,27 +35,54 @@
             align-items: center;
             border-radius: 50%;
             border: 2px solid white;
-            box-shadow: 0 3px 6px rgba(0,0,0,0.4);
-            transition: transform 0.2s ease;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            transition: transform 0.2s cubic-bezier(0.3, 1, 0.3, 1);
         }
         .leaflet-marker-icon:hover .custom-marker {
-            transform: scale(1.15);
+            transform: scale(1.25);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.4);
         }
+
+        /* Leaflet Custom Tooltip overrides */
+        .leaflet-tooltip.custom-tooltip {
+            background-color: rgba(255, 255, 255, 0.98);
+            border: 1px solid #f3f4f6;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            padding: 10px 14px;
+            white-space: normal;
+            min-width: max-content;
+            max-width: 220px;
+            font-family: 'Inter', sans-serif;
+            pointer-events: none;
+        }
+        .leaflet-tooltip-top.custom-tooltip::before { border-top-color: rgba(255, 255, 255, 0.98); }
 
         /* Bottom Sheet styling & transitions */
         #bottom-sheet {
-            transition: transform 0.35s cubic-bezier(0.3, 1, 0.3, 1);
+            transition: transform 0.4s cubic-bezier(0.2, 1, 0.2, 1);
         }
-        .sheet-open {
-            transform: translateY(0%);
+        .sheet-open { transform: translateY(0%); }
+        .sheet-closed { transform: translateY(100%); }
+        
+        /* Legend Animations */
+        #legend-content {
+            transition: max-height 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            max-height: 60vh;
+            opacity: 1;
         }
-        .sheet-closed {
-            transform: translateY(100%);
+        #legend-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+            pointer-events: none;
         }
         
-        /* Hide standard scrollbars for a clean app-like feel */
+        /* Scrollbars */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
     </style>
 </head>
 <body>
@@ -65,32 +92,37 @@
     <!-- UI Overlay Layer -->
     <div class="ui-layer">
         
-        <!-- Header & Filters Area -->
-        <div class="p-4 flex justify-between items-start pointer-events-none">
+        <!-- Top Left: Title & Legend -->
+        <div class="absolute top-4 left-4 flex flex-col gap-3 max-w-[80vw] md:max-w-sm pointer-events-none">
             
             <!-- App Title -->
-            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg p-3 px-4 pointer-events-auto max-w-[70%] border border-gray-100">
-                <h1 class="text-lg font-bold text-green-800 flex items-center gap-2">
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-md p-3 px-4 pointer-events-auto border border-gray-100">
+                <h1 class="text-lg font-extrabold text-green-800 flex items-center gap-2">
                     <i data-lucide="leaf" class="w-5 h-5 text-green-600"></i>
                     Geelong Vegan Map
                 </h1>
-                <p class="text-xs text-gray-500 mt-0.5">Tap any marker to explore</p>
+                <p class="text-xs text-gray-500 mt-0.5 font-medium">Tap any marker to explore</p>
             </div>
 
-            <!-- Filter Dropdown -->
-            <div class="relative pointer-events-auto">
-                <button id="filter-btn" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg p-3 text-gray-700 hover:text-green-700 focus:outline-none border border-gray-100 flex items-center justify-center transition-colors">
-                    <i data-lucide="filter" class="w-5 h-5"></i>
-                </button>
-                <div id="filter-menu" class="hidden absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100 z-50 transition-opacity">
-                    <div class="p-3 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
-                        <span class="font-bold text-sm text-gray-800 flex items-center gap-2">
-                            <i data-lucide="layers" class="w-4 h-4"></i> Filter by Type
-                        </span>
-                        <button id="clear-filters" class="text-xs font-semibold text-green-600 hover:text-green-800">Select All</button>
-                    </div>
-                    <div id="filter-list" class="p-2 max-h-64 overflow-y-auto custom-scrollbar">
+            <!-- Legend & Filter Panel -->
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-gray-100 pointer-events-auto overflow-hidden flex flex-col w-full">
+                <!-- Header / Toggle -->
+                <div id="legend-toggle" class="p-3 bg-gray-50/80 border-b border-gray-100 flex justify-between items-center cursor-pointer hover:bg-gray-100 transition-colors">
+                    <span class="font-bold text-sm text-gray-800 flex items-center gap-2">
+                        <i data-lucide="map" class="w-4 h-4 text-gray-600"></i> Legend & Filters
+                    </span>
+                    <i data-lucide="chevron-up" id="legend-chevron" class="w-4 h-4 text-gray-500 transition-transform duration-300"></i>
+                </div>
+                
+                <!-- Expanded Content -->
+                <div id="legend-content" class="overflow-hidden">
+                    <div id="filter-list" class="p-2 overflow-y-auto custom-scrollbar">
                         <!-- Filter checkboxes injected dynamically via JS -->
+                    </div>
+                    <div class="p-2 pt-0 border-t border-gray-100 bg-white">
+                        <button id="clear-filters" class="w-full text-xs font-bold text-green-600 hover:text-green-800 hover:bg-green-50 py-2 rounded-lg transition-colors mt-1">
+                            Select All
+                        </button>
                     </div>
                 </div>
             </div>
@@ -98,7 +130,7 @@
 
         <div class="flex-grow"></div>
 
-        <!-- Details Bottom Sheet (Mobile First) -->
+        <!-- Details Bottom Sheet -->
         <div id="bottom-sheet" class="pointer-events-auto w-full max-w-2xl mx-auto bg-white rounded-t-[32px] shadow-[0_-10px_40px_rgba(0,0,0,0.15)] sheet-closed flex flex-col max-h-[85vh] relative z-[2000]">
             <!-- Drag Handle -->
             <div class="flex justify-center pt-4 pb-2 cursor-pointer w-full" id="close-sheet-handle">
@@ -112,7 +144,7 @@
         </div>
     </div>
 
-    <!-- Fallback Modal if the file isn't in the same directory -->
+    <!-- Fallback Modal -->
     <div id="upload-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[3000] hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl text-center">
             <div class="bg-amber-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -133,14 +165,14 @@
 
         // 2. Setup Leaflet Map Container
         const map = L.map('map', {
-            zoomControl: false // Move standard controls out of the way
-        }).setView([-38.1499, 144.3617], 11); // Default center on Geelong
+            zoomControl: false // Disable default to move it later
+        }).setView([-38.1499, 144.3617], 11); 
         
-        L.control.zoom({ position: 'topleft' }).addTo(map);
+        // Move zoom controls to top right so they don't get covered by the title or legend
+        L.control.zoom({ position: 'topright' }).addTo(map);
 
-        // Using CARTO light basemap for a clean, modern look where custom pins stand out
         L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
             subdomains: 'abcd',
             maxZoom: 19
         }).addTo(map);
@@ -151,61 +183,43 @@
         let activeFilterTypes = new Set();
         let categoryColors = {};
         
-        // Vibrant palette for different location types
+        // Refined vibrant palette
         const colorPalette = ['#10B981', '#F59E0B', '#3B82F6', '#8B5CF6', '#EF4444', '#EC4899', '#14B8A6'];
 
         // DOM Elements
-        const filterBtn = document.getElementById('filter-btn');
-        const filterMenu = document.getElementById('filter-menu');
+        const legendToggle = document.getElementById('legend-toggle');
+        const legendContent = document.getElementById('legend-content');
+        const legendChevron = document.getElementById('legend-chevron');
         const filterList = document.getElementById('filter-list');
         const clearFiltersBtn = document.getElementById('clear-filters');
+        
         const bottomSheet = document.getElementById('bottom-sheet');
         const sheetContent = document.getElementById('sheet-content');
         const closeSheetHandle = document.getElementById('close-sheet-handle');
         const uploadModal = document.getElementById('upload-modal');
         const fileInput = document.getElementById('csv-file-input');
 
-        // Setup UI Interactivity
-        filterBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            filterMenu.classList.toggle('hidden');
+        // Setup Legend Toggle Interactivity
+        legendToggle.addEventListener('click', () => {
+            legendContent.classList.toggle('collapsed');
+            legendChevron.classList.toggle('rotate-180');
         });
 
         // Close UI popups when clicking elsewhere
-        document.addEventListener('click', (e) => {
-            if (!filterMenu.contains(e.target) && !filterBtn.contains(e.target)) {
-                filterMenu.classList.add('hidden');
-            }
-        });
-
         const closeSheet = () => {
             bottomSheet.classList.remove('sheet-open');
             bottomSheet.classList.add('sheet-closed');
         };
         
         closeSheetHandle.addEventListener('click', closeSheet);
-        map.on('click', () => {
-            closeSheet();
-            filterMenu.classList.add('hidden');
-        });
+        map.on('click', closeSheet);
 
         // 3. Load Data
         async function fetchCSVData() {
             try {
-                // Attempt 1: Try locally, bypassing browser cache
                 let response = await fetch('./data.csv?v=' + new Date().getTime());
-                
-                // Attempt 2: If local fails (GitHub Pages lag), fetch directly from GitHub 'main' branch
-                if (!response.ok) {
-                    console.log("Local fetch failed, trying GitHub raw URL...");
-                    response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/main/data.csv');
-                }
-                
-                // Attempt 3: Try 'master' branch just in case your default branch isn't 'main'
-                if (!response.ok) {
-                    response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/master/data.csv');
-                }
-
+                if (!response.ok) response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/main/data.csv');
+                if (!response.ok) response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/master/data.csv');
                 if (!response.ok) throw new Error('File not found in any location');
                 
                 const csvText = await response.text();
@@ -229,21 +243,16 @@
             }
         });
 
-        // 4. Parse CSV with PapaParse
+        // 4. Parse CSV
         function processCSV(csvText) {
             Papa.parse(csvText, {
                 header: true,
                 skipEmptyLines: true,
                 complete: function(results) {
-                    // Filter out rows missing essential map coordinates
-                    allEateriesData = results.data.filter(row => 
-                        row.Latitude && row.Longitude && !isNaN(parseFloat(row.Latitude))
-                    );
-                    
+                    allEateriesData = results.data.filter(row => row.Latitude && row.Longitude && !isNaN(parseFloat(row.Latitude)));
                     initializeFilters();
                     drawMarkersOnMap();
                     
-                    // Automatically adjust map boundaries to fit all valid pins
                     if (allEateriesData.length > 0) {
                         const bounds = L.latLngBounds(allEateriesData.map(d => [parseFloat(d.Latitude), parseFloat(d.Longitude)]));
                         map.fitBounds(bounds, { padding: [50, 50] });
@@ -252,9 +261,8 @@
             });
         }
 
-        // 5. Build the Dynamic Filter Menu
+        // 5. Build Legend & Filters
         function initializeFilters() {
-            // Find all unique "Types"
             const typesArray = [...new Set(allEateriesData.map(d => d.Type?.trim()).filter(Boolean))].sort();
             
             typesArray.forEach((type, index) => {
@@ -262,29 +270,22 @@
                 categoryColors[type] = colorPalette[index % colorPalette.length];
             });
 
-            // Generate HTML for checkboxes
             filterList.innerHTML = typesArray.map(type => `
-                <label class="flex items-center p-2.5 hover:bg-gray-100 rounded-xl cursor-pointer transition-colors group">
+                <label class="flex items-center p-2 hover:bg-gray-50 rounded-lg cursor-pointer transition-colors group">
                     <input type="checkbox" value="${type}" checked class="form-checkbox h-4 w-4 text-green-600 rounded border-gray-300 focus:ring-green-500 filter-checkbox transition-all">
-                    <span class="ml-3 text-sm font-medium text-gray-700 flex-grow group-hover:text-gray-900">${type}</span>
-                    <span class="w-3 h-3 rounded-full shadow-sm" style="background-color: ${categoryColors[type]}"></span>
+                    <span class="ml-3 text-sm font-medium text-gray-700 flex-grow group-hover:text-gray-900 leading-tight">${type}</span>
+                    <span class="w-3.5 h-3.5 rounded-full shadow-sm flex-shrink-0" style="background-color: ${categoryColors[type]}; border: 1px solid rgba(0,0,0,0.1)"></span>
                 </label>
             `).join('');
 
-            // Attach listeners to newly created checkboxes
             document.querySelectorAll('.filter-checkbox').forEach(cb => {
                 cb.addEventListener('change', (e) => {
-                    if (e.target.checked) {
-                        activeFilterTypes.add(e.target.value);
-                    } else {
-                        activeFilterTypes.delete(e.target.value);
-                    }
+                    e.target.checked ? activeFilterTypes.add(e.target.value) : activeFilterTypes.delete(e.target.value);
                     drawMarkersOnMap();
-                    closeSheet(); // hide bottom sheet if active filtering changes
+                    closeSheet();
                 });
             });
 
-            // Select All logic
             clearFiltersBtn.addEventListener('click', () => {
                 document.querySelectorAll('.filter-checkbox').forEach(cb => {
                     cb.checked = true;
@@ -294,119 +295,127 @@
             });
         }
 
-        // 6. Draw the Markers on the Map
+        // 6. Draw Markers & Setup Tooltips
         function drawMarkersOnMap() {
-            markersLayerGroup.clearLayers(); // Remove existing markers
+            markersLayerGroup.clearLayers();
 
             const filteredLocations = allEateriesData.filter(d => activeFilterTypes.has(d.Type?.trim()));
 
             filteredLocations.forEach(item => {
                 const lat = parseFloat(item.Latitude);
                 const lng = parseFloat(item.Longitude);
-                const type = item.Type?.trim();
-                const markerColor = categoryColors[type] || '#6B7280'; // fallback to gray
+                const type = item.Type?.trim() || 'Unknown';
+                const markerColor = categoryColors[type] || '#6B7280'; 
 
-                // Create a CSS-styled circle icon rather than using an image
-                const iconHtml = `<div class="custom-marker" style="background-color: ${markerColor}; width: 18px; height: 18px;"></div>`;
-                
-                const customIcon = L.divIcon({
-                    html: iconHtml,
-                    className: '', // remove Leaflet's default white square class
-                    iconSize: [18, 18],
-                    iconAnchor: [9, 9] // Center the div icon accurately on the lat/lng
-                });
+                const iconHtml = `<div class="custom-marker" style="background-color: ${markerColor}; width: 20px; height: 20px;"></div>`;
+                const customIcon = L.divIcon({ html: iconHtml, className: '', iconSize: [20, 20], iconAnchor: [10, 10] });
+
+                // Construct Hover Tooltip
+                const tooltipHtml = `
+                    <div>
+                        <div class="font-bold text-gray-900 text-sm mb-1">${item.Name || 'Unknown Location'}</div>
+                        <div class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold text-white uppercase tracking-wide" style="background-color: ${markerColor}">
+                            ${type}
+                        </div>
+                        ${item.Notes ? `<p class="text-xs text-gray-600 mt-2 italic truncate w-full">${item.Notes}</p>` : ''}
+                    </div>
+                `;
 
                 L.marker([lat, lng], { icon: customIcon })
+                    .bindTooltip(tooltipHtml, { className: 'custom-tooltip', direction: 'top', offset: [0, -12] })
                     .addTo(markersLayerGroup)
                     .on('click', (e) => {
-                        L.DomEvent.stopPropagation(e); // Prevent map click from instantly firing and closing
+                        L.DomEvent.stopPropagation(e); 
                         openInfoSheet(item, markerColor);
-                        // Pan to marker slightly offset to accommodate the bottom sheet UI
-                        map.setView([lat, lng], 14, { animate: true });
+                        
+                        // Maintain zoom, but pan map down slightly so marker sits clearly above the bottom sheet
+                        const currentZoom = map.getZoom();
+                        const targetPoint = map.project([lat, lng], currentZoom);
+                        targetPoint.y -= window.innerHeight * 0.15; // Shift map center down 15% of screen height
+                        const targetLatLng = map.unproject(targetPoint, currentZoom);
+                        
+                        map.panTo(targetLatLng, { animate: true });
                     });
             });
         }
 
-        // 7. Format and Show the Details in the Bottom Sheet
+        // 7. Render Bottom Sheet
         function openInfoSheet(data, colorCode) {
             
-            // Format Menu Items: The CSV separates items using "|". We convert this to a clean bulleted list.
+            // Format Notes
+            const notesHtml = data.Notes ? `
+                <div class="mb-5 bg-gray-50 border-l-4 p-4 rounded-r-xl" style="border-left-color: ${colorCode}">
+                    <p class="text-sm text-gray-700 italic leading-relaxed">"${data.Notes}"</p>
+                </div>
+            ` : '';
+
+            // Format Menu Notes
+            const menuNotesHtml = data['Menu Notes'] ? `
+                <div class="mb-5 bg-amber-50 p-4 rounded-xl border border-amber-100 flex items-start gap-3 shadow-sm">
+                    <i data-lucide="info" class="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0"></i>
+                    <span class="text-sm text-amber-900 leading-relaxed font-medium">${data['Menu Notes']}</span>
+                </div>
+            ` : '';
+
+            // Format Menu Items into a cleaner grid/list
             let formattedMenu = '';
             if (data.Menu) {
                 const menuItems = data.Menu.split('|').map(i => i.trim()).filter(i => i);
                 if (menuItems.length > 0) {
                     formattedMenu = `
-                        <div class="mt-5">
-                            <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                                <i data-lucide="utensils" class="w-4 h-4 text-gray-400"></i> Sample Menu Highlights
+                        <div>
+                            <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2 border-b border-gray-100 pb-2">
+                                <i data-lucide="utensils-crossed" class="w-4 h-4 text-gray-400"></i> Menu Highlights
                             </h3>
-                            <ul class="space-y-2 text-sm text-gray-700 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                                ${menuItems.map(item => `<li class="flex items-start"><span class="mr-2.5 text-lg leading-none" style="color:${colorCode}">•</span> <span class="leading-tight">${item}</span></li>`).join('')}
-                            </ul>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                                ${menuItems.map(item => `
+                                    <div class="flex items-start bg-white border border-gray-100 p-2.5 rounded-lg shadow-sm">
+                                        <div class="w-2 h-2 rounded-full mt-1.5 mr-2.5 flex-shrink-0" style="background-color: ${colorCode}"></div>
+                                        <span class="text-sm text-gray-700 font-medium leading-snug">${item}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
                         </div>
                     `;
                 }
             }
 
-            // Format standard Notes
-            let notesHtml = '';
-            if (data.Notes) {
-                notesHtml = `
-                    <div class="mt-4 flex gap-3 text-sm text-gray-600 italic bg-gray-50/80 p-4 rounded-xl border border-gray-100">
-                        <i data-lucide="quote" class="w-5 h-5 text-gray-300 flex-shrink-0 rotate-180"></i>
-                        <p class="leading-relaxed">${data.Notes}</p>
-                    </div>
-                `;
-            }
-
-            // Format distinct Menu Notes (e.g. "Ask for the separate menu")
-            let menuNotesHtml = '';
-            if (data['Menu Notes']) {
-                menuNotesHtml = `
-                    <div class="mt-4 bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-900 flex items-start gap-3 shadow-sm">
-                        <i data-lucide="alert-circle" class="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0"></i>
-                        <span class="leading-relaxed font-medium">${data['Menu Notes']}</span>
-                    </div>
-                `;
-            }
-
-            // Assemble UI
+            // Assemble UI Component
             sheetContent.innerHTML = `
-                <div class="flex justify-between items-start mb-3">
-                    <h2 class="text-2xl font-black text-gray-900 tracking-tight">${data.Name || 'Unknown Location'}</h2>
+                <!-- Header block -->
+                <div class="mb-5">
+                    <div class="flex flex-wrap gap-2 mb-2">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded text-xs font-bold text-white shadow-sm uppercase tracking-wide" style="background-color: ${colorCode}">
+                            ${data.Type || 'Uncategorized'}
+                        </span>
+                        ${data.Location ? `<span class="inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold bg-gray-100 text-gray-600">
+                            <i data-lucide="map-pin" class="w-3 h-3 mr-1 text-gray-400"></i> ${data.Location}
+                        </span>` : ''}
+                    </div>
+                    
+                    <h2 class="text-3xl font-black text-gray-900 tracking-tight leading-tight mb-2">${data.Name || 'Unknown Location'}</h2>
+                    
+                    ${data.Address ? `
+                        <a href="https://maps.google.com/?q=${encodeURIComponent(data.Address)}" target="_blank" class="inline-flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 transition-colors bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-medium">
+                            <i data-lucide="navigation" class="w-4 h-4"></i>
+                            ${data.Address}
+                        </a>
+                    ` : ''}
                 </div>
-                
-                <div class="flex flex-wrap gap-2 mb-5">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-white shadow-sm" style="background-color: ${colorCode}">
-                        ${data.Type || 'Uncategorized'}
-                    </span>
-                    ${data.Location ? `<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
-                        <i data-lucide="map-pin" class="w-3 h-3 mr-1.5 text-gray-500"></i> ${data.Location}
-                    </span>` : ''}
-                </div>
-
-                ${data.Address ? `
-                    <a href="https://maps.google.com/?q=${encodeURIComponent(data.Address)}" target="_blank" class="group flex items-start gap-3 text-sm text-gray-600 hover:text-blue-600 mb-2 transition-colors p-3 rounded-xl hover:bg-blue-50">
-                        <i data-lucide="navigation" class="w-5 h-5 text-gray-400 group-hover:text-blue-500 flex-shrink-0"></i>
-                        <span class="leading-tight pt-0.5">${data.Address} <span class="text-xs text-blue-500 font-medium block mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Open in Google Maps &rarr;</span></span>
-                    </a>
-                ` : ''}
 
                 ${notesHtml}
                 ${menuNotesHtml}
                 ${formattedMenu}
                 
-                <div class="h-8"></div> <!-- Scroll padding -->
+                <div class="h-8"></div>
             `;
 
-            lucide.createIcons(); // Re-initialize icons in the dynamically added HTML
-            
-            // Slide up animation
+            lucide.createIcons();
             bottomSheet.classList.remove('sheet-closed');
             bottomSheet.classList.add('sheet-open');
         }
 
-        // Kick off the script by fetching the file
+        // Kick off
         fetchCSVData();
     </script>
 </body>
