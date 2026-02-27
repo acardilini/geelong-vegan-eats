@@ -2,332 +2,399 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Geelong Vegan Eats Map</title>
     
-    <!-- Leaflet CSS for Map -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-    
-    <!-- Tailwind CSS for Styling -->
+    <!-- Tailwind CSS for rapid UI styling -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- PapaParse for parsing CSV data -->
+    <!-- Leaflet CSS & JS for Mapping -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- PapaParse for parsing the CSV data directly -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <!-- Lucide Icons for beautiful standard iconography -->
+    <script src="https://unpkg.com/lucide@latest"></script>
 
     <style>
-        /* Base heights for embed */
-        html, body {
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #f3f4f6;
-        }
+        body, html { margin: 0; padding: 0; height: 100%; width: 100%; font-family: 'Inter', sans-serif; overflow: hidden; background-color: #f3f4f6; }
         
-        #app-container {
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-            height: 100dvh; /* Mobile viewport bug fix */
-            overflow: hidden;
-        }
-
-        #map {
-            flex-grow: 1;
-            width: 100%;
-            z-index: 10;
-        }
-
-        /* Hide scrollbar for filters but allow scroll */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
-        }
-
-        /* Custom Map Markers */
+        /* Map container */
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 10; }
+        
+        /* Overlay layer to hold UI elements above the map without blocking dragging */
+        .ui-layer { position: relative; z-index: 1000; pointer-events: none; height: 100%; width: 100%; display: flex; flex-direction: column; }
+        .pointer-events-auto { pointer-events: auto; }
+        
+        /* Custom map markers */
         .custom-marker {
             display: flex;
             justify-content: center;
             align-items: center;
             border-radius: 50%;
             border: 2px solid white;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-            font-size: 14px;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.4);
+            transition: transform 0.2s ease;
+        }
+        .leaflet-marker-icon:hover .custom-marker {
+            transform: scale(1.15);
         }
 
-        /* Modal Transitions */
-        #detail-modal {
-            transition: opacity 0.3s ease;
+        /* Bottom Sheet styling & transitions */
+        #bottom-sheet {
+            transition: transform 0.35s cubic-bezier(0.3, 1, 0.3, 1);
         }
-        #detail-content {
-            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            max-height: 85vh;
-            overflow-y: auto;
+        .sheet-open {
+            transform: translateY(0%);
         }
+        .sheet-closed {
+            transform: translateY(100%);
+        }
+        
+        /* Hide standard scrollbars for a clean app-like feel */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
 <body>
+    <!-- The Map Container -->
+    <div id="map"></div>
 
-<div id="app-container">
-    <!-- Header & Filters -->
-    <header class="bg-white shadow-sm z-20 relative">
-        <div class="px-4 py-3">
-            <h1 class="text-xl font-bold text-gray-800">Geelong Vegan Eats</h1>
-            <p class="text-sm text-gray-500 mb-3">Discover plant-based options across the region.</p>
-            
-            <!-- Filters -->
-            <nav class="flex space-x-2 overflow-x-auto no-scrollbar pb-1" aria-label="Filter eateries by type">
-                <button onclick="filterMap('All')" id="btn-All" class="filter-btn px-4 py-1.5 rounded-full bg-green-600 text-white text-sm font-medium whitespace-nowrap transition-colors" aria-pressed="true">
-                    All
-                </button>
-                <button onclick="filterMap('100% Vegan')" id="btn-100% Vegan" class="filter-btn px-4 py-1.5 rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm font-medium whitespace-nowrap transition-colors" aria-pressed="false">
-                    🧁 100% Vegan
-                </button>
-                <button onclick="filterMap('Separate Menu / Section')" id="btn-Separate Menu / Section" class="filter-btn px-4 py-1.5 rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm font-medium whitespace-nowrap transition-colors" aria-pressed="false">
-                    ✅ Separate Menu
-                </button>
-                <button onclick="filterMap('Good Options')" id="btn-Good Options" class="filter-btn px-4 py-1.5 rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm font-medium whitespace-nowrap transition-colors" aria-pressed="false">
-                    🌱 Good Options
-                </button>
-                <button onclick="filterMap('Fast Food')" id="btn-Fast Food" class="filter-btn px-4 py-1.5 rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm font-medium whitespace-nowrap transition-colors" aria-pressed="false">
-                    🍟 Fast Food
-                </button>
-            </nav>
-        </div>
-    </header>
-
-    <!-- Map Container -->
-    <div id="map" aria-label="Interactive map of eateries"></div>
-</div>
-
-<!-- Details Modal (Hidden by default) -->
-<div id="detail-modal" class="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center opacity-0 pointer-events-none" aria-hidden="true" role="dialog">
-    <div id="detail-content" class="bg-white w-full sm:w-[500px] sm:rounded-2xl rounded-t-2xl shadow-2xl transform translate-y-full sm:translate-y-10 p-6 relative">
-        <!-- Close Button -->
-        <button onclick="closeModal()" class="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600 bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-green-500" aria-label="Close details">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-        </button>
-
-        <!-- Content populated by JS -->
-        <div id="modal-body" class="mt-2"></div>
-    </div>
-</div>
-
-<!-- Leaflet JS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-
-<script>
-    // --- 1. DATA CONFIGURATION ---
-    // Embedded CSV Data. You can replace this string with an updated CSV export anytime.
-    const csvData = `Type,Name,Location,Address,Latitude,Longitude,Notes,Menu,Menu Notes
-"100% Vegan","Vegan Joy","Torquay Farmers Market","1 Merrijig Drive",-38.3067013,144.3213816,"Vegan baked goods. Baking a couple of times a week for order and available at a market. Every Saturday 8:30am – 1:00pm","Rainbow Chocolate Chip Cookies | Melting Moment Cookies | Oat Bars | Strawberry Iced Vanilla Cupcakes | Lemon Slice & Mint Slice | Chocolate Brownies | Biscoff Cookies | Peanut Butter Chocolate Cookie","Entire menu is 100% vegan."
-"100% Vegan","Vegan Joy","Belmont Market","1 Barwon Heads Road",-38.169051,144.351123,"Vegan baked goods. Baking a couple of times a week for order and available at a market. Every Sunday (indoors) 8:00am – 1:00pm","Rainbow Chocolate Chip Cookies | Melting Moment Cookies | Oat Bars | Strawberry Iced Vanilla Cupcakes | Lemon Slice & Mint Slice | Chocolate Brownies | Biscoff Cookies | Peanut Butter Chocolate Cookie","Entire menu is 100% vegan."
-"Separate Menu / Section","63 Degrees","Geelong West","140 Pakington Street, Geelong West VIC 3218",-38.141520,144.346640,"Separate Menu Section. Offers a specific 'Vegan All Day' menu.","Breakfast: Blueberry & Lemon Myrtle Porridge | Vegan Unsmashed Avocado Plate | Vegan Mushroom Beno | Chilli Hummus & Chickpea 'Everything' Bagel | Vegan Brekky Quesadilla | Vegan Big Brekky | Lunch: 63 Cleanse Bowl | Udon Coconut Curry Carbonara | Pan Seared Crispy Veggie Gyoza | Teriyaki Fried Tofu Sando | 'Black Glove' Veggie Burger",""
-"Separate Menu / Section","63 Degrees","Highton","87a Barrabool Road, Highton VIC 3216",-38.181280,144.324200,"Separate Menu Section. Offers a specific 'Vegan All Day' menu.","Breakfast: Blueberry & Lemon Myrtle Porridge | Vegan Unsmashed Avocado Plate | Vegan Mushroom Beno | Chilli Hummus & Chickpea 'Everything' Bagel | Vegan Brekky Quesadilla | Vegan Big Brekky | Lunch: 63 Cleanse Bowl | Udon Coconut Curry Carbonara | Pan Seared Crispy Veggie Gyoza | Teriyaki Fried Tofu Sando | 'Black Glove' Veggie Burger",""
-"Separate Menu / Section","Alma","Geelong","93-95 Ryrie Street, Geelong VIC 3220",-38.148110,144.359260,"Separate Menu. Contemporary South American dining. Offers a specific vegan 'Feed Me' chef's selection.","Chef's Selection: Vegan Degustation available | Tapas/Mains: Patacones w/ green romesco | Arepa w/ avocado, black bean, Peruvian mint & corn | Silken tofu w/ smoked tomato aguachile | Grilled corn w/ spiced butter & vegan 'cheese' | Roast pumpkin w/ green molé | Dessert: Vanilla flan w/ dulce de leche | Chocolate empanada w/ vanilla ice cream",""
-"Separate Menu / Section","Arani Thai","Geelong","136 Malop Street, Geelong VIC 3220",-38.147740,144.362140,"Menu Markers. Traditional Thai cuisine with extensive vegetable and tofu options clearly marked.","Entrées: Deep-fried Tofu | Vegetarian Spring Rolls | Vegetarian Curry Puffs | Mains: Pad Thai & Pad See-Ew | Pad Khee-Mao (Drunken Noodles) | Gang Kiew Waan (Green Curry) | Gang Dang (Red Curry) | Pad Satay (Peanut Sauce Stir Fry)","Note: They offer a separate vegan menu in-store upon request. Always explicitly specify 'no egg' or 'no fish sauce' when ordering noodles."
-"Separate Menu / Section","Black Basil Thai","Highton","47 North Valley Road, Highton VIC 3216",-38.184250,144.321850,"Features a highly-rated, dedicated vegan menu section available upon request. Known for offering excellent realistic vegan mock fish.","Entrées: Tofu Starters | Mains: Vegan Pad Thai | Sweet and Sour 'Mock Fish' | Vegan Green Curry | Vegan Red Curry | Vegan Massaman Curry | Satay Vegetables with Coconut Rice | Assorted Vegan Stir-fries & Fried Rice",""
-"Separate Menu / Section","Barwon Edge","Newtown","40-70 Windsor Road, Newtown VIC 3220",-38.153960,144.331230,"The daytime cafe menu features clear markers for Vegan (VG) and Vegan Option (VGO).","Cafe Menu: Sunny Pumpkin Pizza (VGO on GF base) | Zucchini Pizza (VGO on GF base) | Sourdough Toast with jam, peanut butter, or Vegemite | Fruit Toast with jam, peanut butter, or Vegemite (VGO)","Note: The evening restaurant/Chef's Selection menu requires advance notice to accommodate a vegan diet. Ensure to request vegan prep for the VGO pizzas."
-"Separate Menu / Section","Brown Deli","Geelong CBD","5 Cunningham Street, Geelong VIC 3220",-38.143240,144.359810,"Clearly marked vegan (VG) toasties and bagels using vegan cheese and fresh plant-based ingredients. Great spot near the waterfront.","Toasties (VG): Truffle Mushroom Melt | Vegan Kimchi, Avocado & Cheese | Tomato, Avocado, Rocket & Cheese | Bagels (VG): Beetroot & Vegan Cheese Bagel | Avocado, Super Seeds & Vegemite Bagel | Drinks: Assorted coffees/matcha with alternative milks","Note: Check staff regarding the iced coconut cloud as recipes vary on dairy content."
-"Separate Menu / Section","Hecho en Mexico","Geelong","Ground Floor, 100 Western Beach Road, Geelong VIC 3220",-38.141520,144.357120,"Offers a fully dedicated vegan menu section. They use vegan cheese, vegan habanero aioli, and offer robust plant-based proteins.","Starters: Vegan Corn Chips, Salsa & Guacamole | Vegan Street-Style Corn | Hecho's Famous Nachos Made Vegan | Tacos: Jackfruit Taco | Vegan Chilli con Carne Taco | Mains: Vegan Classic Burrito | Vegan Enchilada | Vegan Tofu Fajitas | Spanish Paella with Tofu",""
-"Separate Menu / Section","Justin Lane","Geelong","57-59 Brougham Street, Geelong VIC 3220",-38.144410,144.359920,"Ask staff for the dedicated separate vegan menu upon seating. They offer a robust vegan 'Feed Me' dining option.","Starters: Vegan Starters & Salads | Mains: Vegan Sourdough Pizzas | Vegan Pastas | Banquet: Vegan 'Feed Me' Option (multi-course)",""
-"Separate Menu / Section","La Porchetta","Geelong","29-31 Malop Street, Geelong VIC 3220",-38.147250,144.358240,"Offers a surprisingly extensive, dedicated vegan menu. Uses plant-based chicken and vegan mozzarella.","Starters & Sides: VG Arancini Rosso | VG Garlic Bread / Cheesy Garlic Bread | VG Eggplant Chips / Chips / Wedges | VG Minestrone | Pizzas: VG Veggie Patch Pizza | VG Spicy Pesto Chick'n Pizza | Pastas: VG Penne Pesto Chick'n | VG Penne Vegano | VG Spaghetti Broccoli | Dessert: VEGAN Sticky Date Pudding",""
-"Separate Menu / Section","Love House","Anglesea","100 Great Ocean Road, Anglesea VIC 3230",-38.411120,144.186630,"Excellent Asian-fusion share plates with a completely separate vegan menu that goes far beyond standard options.","Small Share Plates: Crispy Cauliflower Bites | Mixed Mushroom & Asian Greens | Asian Veg | Asian Salad | Edamame & Coconut Rice | Baos & Tacos: Crispy Eggplant Bao | Large Share Plates: Vegan Fried Chicken (Sticky Soy or Korean Chilli)",""
-"Separate Menu / Section","Nicol's Paddock","Waurn Ponds","35 Waurn Ponds Drive, Waurn Ponds VIC 3216",-38.199140,144.316820,"A winery restaurant boasting a fully dedicated, upscale vegan menu. Highly recommended to opt for the 'Vegan Feast'.","To Share / Starters: Vegan Graze Board | Oat Rolled Sourdough Loaf | Sweet Pea Falafel | Tartlets | Mushroom Mince Lettuce Cups | Compressed Watermelon | Mains & Sides: Breaded Eggplant | Crispy Artichoke Hearts | Corn Cobbettes | Roast Potatoes | Desserts: Coconut Vegan Panna Cotta | Vanilla & Coconut Fudge Cake | Affogato",""
-"Separate Menu / Section","Portarlington Kitchen & Bar","Portarlington","82 Newcombe Street, Portarlington VIC 3223",-38.113640,144.649620,"Features a specific 'Vegetarian/Vegan' menu section with clearly marked vegan (V) options.","Starters/Tapas: Satay Tofu Skewers | Salt & Pepper Tofu | Veggie Tempura | Salads: Thai Tofu Salad | Tofu Avocado Salad",""
-"Separate Menu / Section","Skinny Dippers","Newtown","2 Lambert Avenue, Newtown VIC 3220",-38.152860,144.346140,"Health-focused cafe. They have a completely separate 'Vegan Menu' section with excellent plant-based substitutions.","Breakfast & Brunch: Plant-Based Benedict | Vegan Big Breakfast | Smashed Avocado | Zucchini Corn Fritters | Sauteed Green & Roasted Pumpkin Salad | Porridge | Lunch: Vegan Bowl | Japanese Curry with Rice | Drinks: Superfood Smoothies",""
-"Separate Menu / Section","The Elephant Tusk","Belmont","4 Belmont Square, Belmont VIC 3216",-38.1742888,144.3424767,"A hidden gem that goes the extra mile by offering a dedicated Vegan Stir-Fry menu using specialty plant-based oyster sauce.","Curries: Green Curry, Red Curry, Pineapple Curry | Vegan Stir-Fries: Vegan Pad Gra Pow | Vegan Plant-Based Oyster Sauce Stir Fry | Vegan Pad Med | Vegan Pad Satay | Vegan Garlic and Pepper Sauce Stir Fry | Vegan Sweet and Sour Sauce Stir Fry",""
-"Separate Menu / Section","Van Loons Nursery Cafe","Wallington","405 Grubb Road, Wallington VIC 3222",-38.2207305,144.5422624,"Set inside a beautiful plant nursery.","From the Plant-Based Menu: Plant-Based Breakfast | Vegan Potato and Herb Rosti | Vegan Smashed Avo | Vegan Nourish Bowl | Vegan Veggie Burger | Vegan Paella | Vegan Porridge","You must ask staff for the separate 'Plant-Based Menu'."
-"Separate Menu / Section","Unorthodox Kitchen & Grill","Herne Hill","8/5 Minerva Road, Herne Hill VIC 3218",-38.130155,144.331643,"Offers a dedicated online ordering section called 'Vegan World' focusing on highly-customisable plant-based comfort and junk food.","Burgers & Wraps: Cluck-Less Wonder Burger | Crispy Tender Burger | Crispy Bliss Chicken Burrito | Tacos & Sides: Vegan Trio Tacos | Chips with Vegan Sauce Dip",""
-"Good Options","Cake Cult","Geelong","101 Little Malop Street, Geelong VIC 3220",-38.148560,144.358940,"Vegan Cake. Tends to have a couple of tasty vegan options available.","Sweets & Baked Goods: Vegan Biscoff Bundt Cake | Chocolate Peanut Butter Brownie | Lemon Raspberry & White Chocolate Cake | Vegan Apple Cinnamon Cake | Vegan Oreo Doughnuts & Cinnamon Donuts | Custard Brulee Tart | Plant-based milks available",""
-"Good Options","Family Pho","Geelong","260-262 Moorabool Street, Geelong VIC 3220",-38.152630,144.360150,"Clearly Labelled. Several vegan pho and noodle dishes are clearly labeled on the menu.","Soups & Salads: Spicy Vegan Noodle Soup | Vegan Noodle Salad | Mains: Saigon Vegan Noodle | Stir-Fried Tofu & Veggies Rice | Salt and Pepper Tofu | Coconut Milk and Lemongrass Tofu | Curry Tofu and Vegetables | Satay Tofu and Vegetables | Mongolian Tofu and Vegetables",""
-"Good Options","Florence & Me Cafe","Geelong","1/252 Ryrie Street, Geelong VIC 3220",-38.150420,144.366230,"Menu Markers. Several vegan options clearly marked on the menu.","Daily Cabinet Selection: Rotating display of Sandwiches, Paninis, Wraps, Salads | Bagel of the Day | Plant-based milks available for artisan coffee","The menu changes daily. Vegan options are consistently available."
-"Good Options","Geelong Hotel","Geelong","69 Yarra Street, Geelong VIC 3220",-38.149250,144.361520,"Menu Markers. Classic pub style. The menu clearly marks Vegan [VG] and Vegan Option [VGO] items.","Pub Classics: Sweet Potato Super Salad | Vegan Burger | Vegan Parmigiana | Hot Chips with Vegan Aioli","Subject to seasonal rotation. Check with staff for the current Vegan Parmigiana offering."
-"Good Options","Grow Wholefoods","Anglesea","Unit 3/11 Inverlochy Street, Anglesea VIC 3230",-38.409830,144.185240,"Cafe & Store. A wholefoods store and cafe serving 'Earth Bowls' and other plant-based staples.","Cafe Offerings: Signature 'Earth Bowls' | Rotating selection of plant-based wholefood staples, raw treats, and baked goods",""
-"Good Options","JSN Food Corner","Grovedale","174 Marshalltown Road, Grovedale VIC 3216",-38.204520,144.349630,"100% vegetarian Indian street food and Indo-Chinese fusion food truck/corner.","Indo-Chinese Fusion: Hakka Noodles | Vegetarian Manchurian | Vegetarian Fried Rice | Vegetarian Schezwan Rice | Street Food / Chaats: Pani Puri | Sev Puri","While meat-free, you must explicitly specify 'vegan / no dairy / no ghee / no paneer' as traditional Indian vegetarian food relies heavily on dairy."
-"Good Options","Laksa & Beer Co.","Geelong","87 Ryrie Street, Geelong VIC 3220",-38.148420,144.357600,"Fantastic Malaysian cuisine with clearly marked vegan items (VG).","Starters: Handmade Vegan Spring Rolls | Deep-fried Lotus Root Chips | Mains: Stir-fry Vegetables with Vegan Mushroom Oyster Sauce | Vegetable Laksa (Request VGO) | Signature Dry Laksa with Udon (Request VGO)","Request the VGO/Vegan Option for the broth/noodles."
-"Good Options","Lavish Cafe","Belmont","161a High Street, Belmont VIC 3220",-38.175520,144.347260,"A highly-rated local cafe. Frequently praised for having a great selection of vegan sweets in their display cabinet.","Cafe Items: Customisable Açai Bowls | Pomegranate or Strawberry Açai Cups | Sweet Potato Fries | Vegetable Spring Rolls | Rotating daily selection of vegan sweets and baked goods",""
-"Good Options","Patiala Baker’s","Belmont","161 High Street, Belmont VIC 3216",-38.175510,144.347250,"An absolute standout for vegans needing baked goods. They feature a massive, dedicated menu of 100% vegan cakes.","Freshly Baked Breads/Pastries: Vegan Croissants | French Palmiers (VG) | Vegan Burger Buns & Hotdog Buns | Sourdough & Sweet Buns | Vegan Cakes: Butterscotch Cake | Chocolate Cream Cake | Mango Passion Fruit Cake | Vanilla Lemon Cake | Truffle Cake | Assorted Berry & Nut Vegan Cakes",""
-"Good Options","Pickers Union","North Geelong","3 Mackey Street, North Geelong VIC 3215",-38.122150,144.352430,"A vibrant, Palm Springs-inspired cafe located at the Geelong Vintage Market. Offers a few beautifully plated, dedicated vegan choices.","Brunch & Lunch: Falafel Vegan Wrap | Wild Berry Panna Cotta | Mushroom Bao Buns | Sourdough / Fruit Toast | Bowl of Chips","Must modify Mushroom Bao Buns: request no chipotle mayo. Must modify Sourdough/Fruit Toast: request no butter."
-"Good Options","Pholklore","Geelong West","238 Pakington St, Geelong West",-38.145320,144.345210,"Vietnamese street food with a modern twist. The menu features very clear markings (V/Veg) and highly customizable noodle bowls.","Small Plates: Popcorn Cauliflower | Vegetarian Spring Rolls | Cucumber Salad | Pho & Noodles: Pho Chay (Mushroom & Tofu in vegetable broth) | Pho Laksa | Pho Mi Goreng | Pho Tom Yum | Black Garlic Pho | Bun bo Hue Chay | Bun Bowl with Veg Spring Rolls","Specify Vegan / Mushroom & Tofu for Pho & Noodles."
-"Good Options","Pholklore","Torquay","38 The Esplanade, Torquay",-38.331240,144.323560,"Vietnamese street food with a modern twist. The menu features very clear markings (V/Veg) and highly customizable noodle bowls.","Small Plates: Popcorn Cauliflower | Vegetarian Spring Rolls | Cucumber Salad | Pho & Noodles: Pho Chay (Mushroom & Tofu in vegetable broth) | Pho Laksa | Pho Mi Goreng | Pho Tom Yum | Black Garlic Pho | Bun bo Hue Chay | Bun Bowl with Veg Spring Rolls","Specify Vegan / Mushroom & Tofu for Pho & Noodles."
-"Good Options","Portz Kebab & Grill","Ocean Grove","Shop T21, 122-160 Grubb Road, Ocean Grove VIC 3226",-38.257540,144.533230,"A standout kebab shop that goes beyond just offering falafel by providing a dedicated plant-based meat option cooked on the grill.","Mains: Vegan Kebab | Falafel Kebab / Falafel Wrap | HSP / Snack Pack (Available with Vegan meat) | Sides & Sweets: Hummus Dip | Hot Chips | Assorted Pistachio Turkish Delights (Marked VG)","Select vegan sauces like BBQ, Sweet Chilli, Hummus. Note: avoid the Carrot Dip/Cacik as they contain dairy."
-"Good Options","Samesyn","Torquay","Shop 3, 24 Bell Street, Torquay VIC 3228",-38.334120,144.326250,"A premium, low-waste dining restaurant focusing on local Surf Coast produce. They offer a sophisticated, rotating seasonal menu.","Current/Recent Plant-Based Plates: Heirloom vegetables with cashew cream | Chewy carrots with lovage and pumpkin glaze | Beet tartare with smoked eggplant, walnut and horseradish | Jerusalem artichokes with pickled oyster mushroom | Grilled lion's mane mushroom with hazelnut, bay, and pickled onion | Brussels sprouts with garlic cream & preserved lemon | Chickpea fries with fermented pepper | Quince and rhubarb with chocolate soil","Menu rotates seasonally."
-"Good Options","SouthAmerica Coffee Co.","Geelong","Unit 2/82 Little Malop Street, Geelong VIC 3220",-38.148640,144.359520,"A sleek Colombian specialty coffee bar located in the bustling Little Malop Street precinct.","Drinks & Snacks: Specialty Colombian & Brazilian Coffee Blends | Rotating selection of sweet treats in the display cabinet","Check with staff for the daily vegan bake."
-"Good Options","The Batesford Hotel","Batesford","700 Ballarat Road, Batesford VIC 3213",-38.106850,144.285430,"A classic country pub with a beautiful beer garden. While they do not advertise a standalone vegan menu, they offer rotating vegetarian options.","Pub Classics (Require Modification): Vegetarian Pizzas | Salads and seasonal vegetable sides","Always speak to the kitchen staff regarding current seasonal dishes that can be made fully plant-based. Request a vegan base with no cheese/dairy for pizzas."
-"Good Options","The Inn Hotel","Geelong","58 Corio Street, Geelong VIC 3220",-38.145630,144.361240,"A popular local pub famous for its 'Parmi Nights.' They provide clear Vegan Options (VGO).","Mains: Vego Parmigiana (Vego 'chicken' schnitzel with napoli) | Eggplant Parmigiana (Crumbed eggplant with napoli) | Snacks/Function Foods: Cauliflower Bao Buns | Vegetable Spring Rolls","Specify VGO to ensure dairy cheese is removed/substituted."
-"Good Options","The Sporting Globe","Geelong","175-177 Ryrie Street, Geelong VIC 3220",-38.148820,144.363450,"An excellent sports bar chain that has embraced plant-based dining. They offer dedicated vegan (VG) items.","Starters & Sides: Plant-based Bites | Sweet Potato Fries | Cauliflower Popcorn | Garden Salad | Burgers & Parmas: Love BUDS Plant-based Burger | Veggie Parma with Vegan Cheese | Plant-based Parma",""
-"Good Options","Tempting Tastes","Geelong West","142A Pakington Street, Geelong West VIC 3218",-38.141540,144.346720,"An Asian restaurant with a massive menu featuring a huge array of plant-based dishes.","Sushi & Starters: Vegetable Sushi Rolls | Vegetarian Dumplings | Tofu Bao Bun | Edamame & Seaweed Salad | Soups & Noodles: Yasai Ramen Vegan | Vegetable Udon | Rice Dishes: Fried Tofu Teriyaki Don | Vegetable & Tofu Curry Rice | Vegetarian Fried Rice","Specify no egg for Vegetarian Fried Rice."
-"Fast Food","Grill'd","Waurn Ponds","173-199 Pioneer Rd, Waurn Ponds VIC 3216",-38.1985932,144.3215684,"Excellent plant-based burger options featuring both veggie patties and Beyond Meat.","Burgers: Vegan Beyond Simply Grill'd | Vegan Beyond Garden Goodness | Vegan Beyond Mustard & Pickled | Vegan Garden Goodness | Vegan IPL | Buns: Traditional or Panini buns | Sides: Sweet Potato Chips & Thick Cut Potato Chips","Specify the 'Vegan' version when ordering. ⚠️ Tip: Do not choose the Low Carb SuperBun as it contains egg."
-"Fast Food","Grill'd","Geelong West","Pakington Street, Geelong West VIC 3218",-38.141500,144.346600,"Excellent plant-based burger options featuring both veggie patties and Beyond Meat.","Burgers: Vegan Beyond Simply Grill'd | Vegan Beyond Garden Goodness | Vegan Beyond Mustard & Pickled | Vegan Garden Goodness | Vegan IPL | Buns: Traditional or Panini buns | Sides: Sweet Potato Chips & Thick Cut Potato Chips","Specify the 'Vegan' version when ordering. ⚠️ Tip: Do not choose the Low Carb SuperBun as it contains egg."
-"Fast Food","Grill'd","South Geelong","South Geelong VIC 3220",-38.158000,144.355000,"Excellent plant-based burger options featuring both veggie patties and Beyond Meat.","Burgers: Vegan Beyond Simply Grill'd | Vegan Beyond Garden Goodness | Vegan Beyond Mustard & Pickled | Vegan Garden Goodness | Vegan IPL | Buns: Traditional or Panini buns | Sides: Sweet Potato Chips & Thick Cut Potato Chips","Specify the 'Vegan' version when ordering. ⚠️ Tip: Do not choose the Low Carb SuperBun as it contains egg."
-"Fast Food","Guzman Y Gomez","Geelong","114-118 Malop Street, Geelong VIC 3220",-38.147630,144.361840,"Reliable Mexican fast food. They offer a great vegan mushroom filling.","Bases: Burritos, Bowls, Tacos, Nachos, or Salads | Vegan Fillings: Pulled Shiitake Mushroom with Herb Mayo | Sautéed Fajita Vegetables | Black Beans & Guacamole","⚠️ Tip: You must select the 'Vegan' modification online or ask staff in-store to ensure dairy cheese and sour cream are removed. They will substitute this with their Vegan Chimi (Herb) Mayo."
-"Fast Food","Guzman Y Gomez","Waurn Ponds","215 Colac Road, Waurn Ponds VIC 3216",-38.204250,144.316860,"Reliable Mexican fast food. They offer a great vegan mushroom filling.","Bases: Burritos, Bowls, Tacos, Nachos, or Salads | Vegan Fillings: Pulled Shiitake Mushroom with Herb Mayo | Sautéed Fajita Vegetables | Black Beans & Guacamole","⚠️ Tip: You must select the 'Vegan' modification online or ask staff in-store to ensure dairy cheese and sour cream are removed. They will substitute this with their Vegan Chimi (Herb) Mayo."
-"Fast Food","Guzman Y Gomez","Leopold","659 Bellarine Hwy, Leopold VIC 3224",-38.188720,144.453210,"Reliable Mexican fast food. They offer a great vegan mushroom filling.","Bases: Burritos, Bowls, Tacos, Nachos, or Salads | Vegan Fillings: Pulled Shiitake Mushroom with Herb Mayo | Sautéed Fajita Vegetables | Black Beans & Guacamole","⚠️ Tip: You must select the 'Vegan' modification online or ask staff in-store to ensure dairy cheese and sour cream are removed. They will substitute this with their Vegan Chimi (Herb) Mayo."
-"Fast Food","Zambrero","Geelong","79 Malop Street, Geelong VIC 3220",-38.147220,144.360150,"Highly vegan-friendly Mexican chain. Almost the entire menu can be veganised.","Bases: Burritos, Bowls, Tacos, Nachos, Quesadillas | Vegan Fillings: Mildly-spiced Cauliflower | Smoky Grilled Shiitake Pulled Mushroom | Double Beans | White or Black Rice | Vegan Add-ons & Sauces: Vegan Cheese & Vegan Sour Cream | Sauces: Red Chilli, Verde, Trezigo, Secret BBQ, Garlic, and Basilo",""
-"Fast Food","Zambrero","Torquay","15-17 Surf Coast Highway, Torquay VIC 3228",-38.326840,144.320130,"Highly vegan-friendly Mexican chain. Almost the entire menu can be veganised.","Bases: Burritos, Bowls, Tacos, Nachos, Quesadillas | Vegan Fillings: Mildly-spiced Cauliflower | Smoky Grilled Shiitake Pulled Mushroom | Double Beans | White or Black Rice | Vegan Add-ons & Sauces: Vegan Cheese & Vegan Sour Cream | Sauces: Red Chilli, Verde, Trezigo, Secret BBQ, Garlic, and Basilo",""
-"Fast Food","Zambrero","Grovedale","212-220 Torquay Road, Grovedale VIC 3216",-38.207860,144.346120,"Highly vegan-friendly Mexican chain. Almost the entire menu can be veganised.","Bases: Burritos, Bowls, Tacos, Nachos, Quesadillas | Vegan Fillings: Mildly-spiced Cauliflower | Smoky Grilled Shiitake Pulled Mushroom | Double Beans | White or Black Rice | Vegan Add-ons & Sauces: Vegan Cheese & Vegan Sour Cream | Sauces: Red Chilli, Verde, Trezigo, Secret BBQ, Garlic, and Basilo",""
-"Fast Food","Noodle Box","Geelong","105 Ryrie St, Geelong VIC 3220",-38.148240,144.359850,"Offers a dedicated 'Vegetarian' menu section utilizing plant-based chicken and crispy coated tofu.","Mains: Vegetarian Chinese Combination | Vegetarian Fragrant Mongolian | Vegetarian Chinese Hot & Spicy | Vegetarian Pad Thai | Chinese Vegetable Fried Rice | Sides: Veggie Spring Rolls | Salt & Pepper Coated Tofu","⚠️ Tip: The default Hokkien and Canton noodles contain egg. You must explicitly ask to swap to Rice Noodles or Udon. For Fried Rice/Pad Thai: You must explicitly request 'No Egg'."
-"Fast Food","Nature's Wok","Delivery Only (Uber Eats / Delivery Apps)","Prepared at 105 Ryrie St, Geelong VIC 3220",-38.148240,144.359850,"This is a fully plant-based 'ghost kitchen' offshoot operated by Noodle Box.","Menu: Fully plant-based menu of noodle dishes, rice bowls, and sides.","⚠️ Note: Although the menu is fully plant-based, the food is prepared in the standard Noodle Box kitchen, which handles animal products."`;
-
-    // --- 2. MAP SETUP & MARKERS ---
-    let map = L.map('map').setView([-38.1499, 144.3617], 12); // Centered on Geelong
-    
-    // Add OpenStreetMap tiles
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-
-    let allLocations = [];
-    let markerCluster = L.layerGroup().addTo(map);
-
-    // Color definitions for Map Markers & Modal Badges
-    const typeStyles = {
-        "100% Vegan": { color: "#16a34a", icon: "🧁", bg: "bg-green-100", text: "text-green-800" },
-        "Separate Menu / Section": { color: "#2563eb", icon: "✅", bg: "bg-blue-100", text: "text-blue-800" },
-        "Good Options": { color: "#d97706", icon: "🌱", bg: "bg-yellow-100", text: "text-yellow-800" },
-        "Fast Food": { color: "#dc2626", icon: "🍟", bg: "bg-red-100", text: "text-red-800" }
-    };
-
-    // --- 3. PARSE CSV & LOAD DATA ---
-    Papa.parse(csvData, {
-        header: true,
-        skipEmptyLines: true,
-        complete: function(results) {
-            allLocations = results.data;
-            renderMarkers(allLocations);
-        }
-    });
-
-    function renderMarkers(data) {
-        markerCluster.clearLayers();
+    <!-- UI Overlay Layer -->
+    <div class="ui-layer">
         
-        data.forEach(location => {
-            if(!location.Latitude || !location.Longitude) return;
-
-            const style = typeStyles[location.Type] || { color: "#4b5563", icon: "📍", bg: "bg-gray-100", text: "text-gray-800" };
+        <!-- Header & Filters Area -->
+        <div class="p-4 flex justify-between items-start pointer-events-none">
             
-            // Create a custom styled HTML marker
-            const customIcon = L.divIcon({
-                className: 'custom-div-icon',
-                html: `<div class="custom-marker" style="background-color: ${style.color}; width: 32px; height: 32px; color: white;">${style.icon}</div>`,
-                iconSize: [32, 32],
-                iconAnchor: [16, 16]
+            <!-- App Title -->
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg p-3 px-4 pointer-events-auto max-w-[70%] border border-gray-100">
+                <h1 class="text-lg font-bold text-green-800 flex items-center gap-2">
+                    <i data-lucide="leaf" class="w-5 h-5 text-green-600"></i>
+                    Geelong Vegan Map
+                </h1>
+                <p class="text-xs text-gray-500 mt-0.5">Tap any marker to explore</p>
+            </div>
+
+            <!-- Filter Dropdown -->
+            <div class="relative pointer-events-auto">
+                <button id="filter-btn" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg p-3 text-gray-700 hover:text-green-700 focus:outline-none border border-gray-100 flex items-center justify-center transition-colors">
+                    <i data-lucide="filter" class="w-5 h-5"></i>
+                </button>
+                <div id="filter-menu" class="hidden absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100 z-50 transition-opacity">
+                    <div class="p-3 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                        <span class="font-bold text-sm text-gray-800 flex items-center gap-2">
+                            <i data-lucide="layers" class="w-4 h-4"></i> Filter by Type
+                        </span>
+                        <button id="clear-filters" class="text-xs font-semibold text-green-600 hover:text-green-800">Select All</button>
+                    </div>
+                    <div id="filter-list" class="p-2 max-h-64 overflow-y-auto custom-scrollbar">
+                        <!-- Filter checkboxes injected dynamically via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-grow"></div>
+
+        <!-- Details Bottom Sheet (Mobile First) -->
+        <div id="bottom-sheet" class="pointer-events-auto w-full max-w-2xl mx-auto bg-white rounded-t-[32px] shadow-[0_-10px_40px_rgba(0,0,0,0.15)] sheet-closed flex flex-col max-h-[85vh] relative z-[2000]">
+            <!-- Drag Handle -->
+            <div class="flex justify-center pt-4 pb-2 cursor-pointer w-full" id="close-sheet-handle">
+                <div class="w-12 h-1.5 bg-gray-300 rounded-full hover:bg-gray-400 transition-colors"></div>
+            </div>
+            
+            <!-- Dynamic Content Area -->
+            <div class="px-6 pb-8 pt-2 overflow-y-auto no-scrollbar flex-grow" id="sheet-content">
+                <!-- Data is injected here via JS when a marker is clicked -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Fallback Modal if the file isn't in the same directory -->
+    <div id="upload-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[3000] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl text-center">
+            <div class="bg-amber-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="file-question" class="w-8 h-8 text-amber-600"></i>
+            </div>
+            <h2 class="text-xl font-bold mb-2 text-gray-800">Data File Needed</h2>
+            <p class="text-gray-600 mb-6 text-sm">We couldn't automatically locate <strong>Geelong and Surrounds Vegan Eats Data - Sheet1.csv</strong>. Please select it manually to continue.</p>
+            <label class="block w-full cursor-pointer bg-green-50 hover:bg-green-100 border-2 border-dashed border-green-300 rounded-2xl p-4 transition-colors">
+                <span class="text-green-700 font-semibold text-sm">Browse for CSV File</span>
+                <input type="file" id="csv-file-input" accept=".csv" class="hidden">
+            </label>
+        </div>
+    </div>
+
+    <script>
+        // 1. Initialize Standard Icons
+        lucide.createIcons();
+
+        // 2. Setup Leaflet Map Container
+        const map = L.map('map', {
+            zoomControl: false // Move standard controls out of the way
+        }).setView([-38.1499, 144.3617], 11); // Default center on Geelong
+        
+        L.control.zoom({ position: 'topleft' }).addTo(map);
+
+        // Using CARTO light basemap for a clean, modern look where custom pins stand out
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+
+        // State Variables
+        let allEateriesData = [];
+        let markersLayerGroup = L.layerGroup().addTo(map);
+        let activeFilterTypes = new Set();
+        let categoryColors = {};
+        
+        // Vibrant palette for different location types
+        const colorPalette = ['#10B981', '#F59E0B', '#3B82F6', '#8B5CF6', '#EF4444', '#EC4899', '#14B8A6'];
+
+        // DOM Elements
+        const filterBtn = document.getElementById('filter-btn');
+        const filterMenu = document.getElementById('filter-menu');
+        const filterList = document.getElementById('filter-list');
+        const clearFiltersBtn = document.getElementById('clear-filters');
+        const bottomSheet = document.getElementById('bottom-sheet');
+        const sheetContent = document.getElementById('sheet-content');
+        const closeSheetHandle = document.getElementById('close-sheet-handle');
+        const uploadModal = document.getElementById('upload-modal');
+        const fileInput = document.getElementById('csv-file-input');
+
+        // Setup UI Interactivity
+        filterBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            filterMenu.classList.toggle('hidden');
+        });
+
+        // Close UI popups when clicking elsewhere
+        document.addEventListener('click', (e) => {
+            if (!filterMenu.contains(e.target) && !filterBtn.contains(e.target)) {
+                filterMenu.classList.add('hidden');
+            }
+        });
+
+        const closeSheet = () => {
+            bottomSheet.classList.remove('sheet-open');
+            bottomSheet.classList.add('sheet-closed');
+        };
+        
+        closeSheetHandle.addEventListener('click', closeSheet);
+        map.on('click', () => {
+            closeSheet();
+            filterMenu.classList.add('hidden');
+        });
+
+        // 3. Load Data
+        async function fetchCSVData() {
+            try {
+                // Attempt to fetch file from same directory context
+                const response = await fetch('Geelong and Surrounds Vegan Eats Data - Sheet1.csv');
+                if (!response.ok) throw new Error('File not found');
+                const csvText = await response.text();
+                processCSV(csvText);
+            } catch (error) {
+                console.warn("Could not auto-fetch CSV. Prompting user to upload.", error);
+                uploadModal.classList.remove('hidden');
+            }
+        }
+
+        // Fallback File Uploader
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    uploadModal.classList.add('hidden');
+                    processCSV(event.target.result);
+                };
+                reader.readAsText(file);
+            }
+        });
+
+        // 4. Parse CSV with PapaParse
+        function processCSV(csvText) {
+            Papa.parse(csvText, {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    // Filter out rows missing essential map coordinates
+                    allEateriesData = results.data.filter(row => 
+                        row.Latitude && row.Longitude && !isNaN(parseFloat(row.Latitude))
+                    );
+                    
+                    initializeFilters();
+                    drawMarkersOnMap();
+                    
+                    // Automatically adjust map boundaries to fit all valid pins
+                    if (allEateriesData.length > 0) {
+                        const bounds = L.latLngBounds(allEateriesData.map(d => [parseFloat(d.Latitude), parseFloat(d.Longitude)]));
+                        map.fitBounds(bounds, { padding: [50, 50] });
+                    }
+                }
+            });
+        }
+
+        // 5. Build the Dynamic Filter Menu
+        function initializeFilters() {
+            // Find all unique "Types"
+            const typesArray = [...new Set(allEateriesData.map(d => d.Type?.trim()).filter(Boolean))].sort();
+            
+            typesArray.forEach((type, index) => {
+                activeFilterTypes.add(type);
+                categoryColors[type] = colorPalette[index % colorPalette.length];
             });
 
-            const marker = L.marker([location.Latitude, location.Longitude], { icon: customIcon })
-                .bindTooltip(`<b>${location.Name}</b><br><span style="color:${style.color}">${location.Type}</span>`, { direction: 'top', offset: [0, -10] });
+            // Generate HTML for checkboxes
+            filterList.innerHTML = typesArray.map(type => `
+                <label class="flex items-center p-2.5 hover:bg-gray-100 rounded-xl cursor-pointer transition-colors group">
+                    <input type="checkbox" value="${type}" checked class="form-checkbox h-4 w-4 text-green-600 rounded border-gray-300 focus:ring-green-500 filter-checkbox transition-all">
+                    <span class="ml-3 text-sm font-medium text-gray-700 flex-grow group-hover:text-gray-900">${type}</span>
+                    <span class="w-3 h-3 rounded-full shadow-sm" style="background-color: ${categoryColors[type]}"></span>
+                </label>
+            `).join('');
 
-            marker.on('click', () => openModal(location, style));
-            markerCluster.addLayer(marker);
-        });
-    }
+            // Attach listeners to newly created checkboxes
+            document.querySelectorAll('.filter-checkbox').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        activeFilterTypes.add(e.target.value);
+                    } else {
+                        activeFilterTypes.delete(e.target.value);
+                    }
+                    drawMarkersOnMap();
+                    closeSheet(); // hide bottom sheet if active filtering changes
+                });
+            });
 
-    // --- 4. FILTERING LOGIC ---
-    function filterMap(type) {
-        // Update button UI styles
-        document.querySelectorAll('.filter-btn').forEach(btn => {
-            btn.classList.remove('bg-green-600', 'text-white');
-            btn.classList.add('bg-gray-100', 'text-gray-700');
-            btn.setAttribute('aria-pressed', 'false');
-        });
-        
-        const activeBtn = document.getElementById('btn-' + type);
-        activeBtn.classList.remove('bg-gray-100', 'text-gray-700');
-        activeBtn.classList.add('bg-green-600', 'text-white');
-        activeBtn.setAttribute('aria-pressed', 'true');
-
-        // Filter data and re-render
-        if(type === 'All') {
-            renderMarkers(allLocations);
-        } else {
-            const filtered = allLocations.filter(loc => loc.Type === type);
-            renderMarkers(filtered);
+            // Select All logic
+            clearFiltersBtn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-checkbox').forEach(cb => {
+                    cb.checked = true;
+                    activeFilterTypes.add(cb.value);
+                });
+                drawMarkersOnMap();
+            });
         }
-    }
 
-    // --- 5. MODAL INTERFACE ---
-    function openModal(location, style) {
-        const modal = document.getElementById('detail-modal');
-        const content = document.getElementById('detail-content');
-        const body = document.getElementById('modal-body');
+        // 6. Draw the Markers on the Map
+        function drawMarkersOnMap() {
+            markersLayerGroup.clearLayers(); // Remove existing markers
 
-        // Parse Menu into an HTML Bulleted List
-        const menuItems = location.Menu ? location.Menu.split('|').map(item => item.trim()).filter(Boolean) : [];
-        const menuHTML = menuItems.length > 0 
-            ? `<ul class="list-disc pl-5 mt-2 space-y-1 text-sm text-gray-700">
-                ${menuItems.map(item => `<li>${item}</li>`).join('')}
-               </ul>`
-            : '<p class="text-sm text-gray-500 italic mt-2">No specific menu items listed.</p>';
+            const filteredLocations = allEateriesData.filter(d => activeFilterTypes.has(d.Type?.trim()));
 
-        body.innerHTML = `
-            <div class="flex items-start justify-between pr-8">
-                <div>
-                    <h2 class="text-2xl font-bold text-gray-900">${location.Name}</h2>
-                    <span class="inline-flex items-center mt-2 px-2.5 py-0.5 rounded-full text-xs font-medium ${style.bg} ${style.text}">
-                        ${style.icon} ${location.Type}
+            filteredLocations.forEach(item => {
+                const lat = parseFloat(item.Latitude);
+                const lng = parseFloat(item.Longitude);
+                const type = item.Type?.trim();
+                const markerColor = categoryColors[type] || '#6B7280'; // fallback to gray
+
+                // Create a CSS-styled circle icon rather than using an image
+                const iconHtml = `<div class="custom-marker" style="background-color: ${markerColor}; width: 18px; height: 18px;"></div>`;
+                
+                const customIcon = L.divIcon({
+                    html: iconHtml,
+                    className: '', // remove Leaflet's default white square class
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9] // Center the div icon accurately on the lat/lng
+                });
+
+                L.marker([lat, lng], { icon: customIcon })
+                    .addTo(markersLayerGroup)
+                    .on('click', (e) => {
+                        L.DomEvent.stopPropagation(e); // Prevent map click from instantly firing and closing
+                        openInfoSheet(item, markerColor);
+                        // Pan to marker slightly offset to accommodate the bottom sheet UI
+                        map.setView([lat, lng], 14, { animate: true });
+                    });
+            });
+        }
+
+        // 7. Format and Show the Details in the Bottom Sheet
+        function openInfoSheet(data, colorCode) {
+            
+            // Format Menu Items: The CSV separates items using "|". We convert this to a clean bulleted list.
+            let formattedMenu = '';
+            if (data.Menu) {
+                const menuItems = data.Menu.split('|').map(i => i.trim()).filter(i => i);
+                if (menuItems.length > 0) {
+                    formattedMenu = `
+                        <div class="mt-5">
+                            <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                <i data-lucide="utensils" class="w-4 h-4 text-gray-400"></i> Sample Menu Highlights
+                            </h3>
+                            <ul class="space-y-2 text-sm text-gray-700 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+                                ${menuItems.map(item => `<li class="flex items-start"><span class="mr-2.5 text-lg leading-none" style="color:${colorCode}">•</span> <span class="leading-tight">${item}</span></li>`).join('')}
+                            </ul>
+                        </div>
+                    `;
+                }
+            }
+
+            // Format standard Notes
+            let notesHtml = '';
+            if (data.Notes) {
+                notesHtml = `
+                    <div class="mt-4 flex gap-3 text-sm text-gray-600 italic bg-gray-50/80 p-4 rounded-xl border border-gray-100">
+                        <i data-lucide="quote" class="w-5 h-5 text-gray-300 flex-shrink-0 rotate-180"></i>
+                        <p class="leading-relaxed">${data.Notes}</p>
+                    </div>
+                `;
+            }
+
+            // Format distinct Menu Notes (e.g. "Ask for the separate menu")
+            let menuNotesHtml = '';
+            if (data['Menu Notes']) {
+                menuNotesHtml = `
+                    <div class="mt-4 bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-900 flex items-start gap-3 shadow-sm">
+                        <i data-lucide="alert-circle" class="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0"></i>
+                        <span class="leading-relaxed font-medium">${data['Menu Notes']}</span>
+                    </div>
+                `;
+            }
+
+            // Assemble UI
+            sheetContent.innerHTML = `
+                <div class="flex justify-between items-start mb-3">
+                    <h2 class="text-2xl font-black text-gray-900 tracking-tight">${data.Name || 'Unknown Location'}</h2>
+                </div>
+                
+                <div class="flex flex-wrap gap-2 mb-5">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-white shadow-sm" style="background-color: ${colorCode}">
+                        ${data.Type || 'Uncategorized'}
                     </span>
-                </div>
-            </div>
-
-            <div class="mt-4 space-y-4">
-                <!-- Location Info -->
-                <div class="flex items-start space-x-3">
-                    <svg class="w-5 h-5 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                    <div>
-                        <p class="text-sm font-medium text-gray-900">${location.Location}</p>
-                        <p class="text-sm text-gray-500">${location.Address}</p>
-                    </div>
+                    ${data.Location ? `<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                        <i data-lucide="map-pin" class="w-3 h-3 mr-1.5 text-gray-500"></i> ${data.Location}
+                    </span>` : ''}
                 </div>
 
-                <!-- Notes -->
-                <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
-                    <p class="text-sm text-gray-700 font-medium">Overview:</p>
-                    <p class="text-sm text-gray-600 mt-1">${location.Notes}</p>
-                </div>
-
-                <!-- Menu Details -->
-                <div>
-                    <h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide border-b pb-1">Confirmed Vegan Items</h3>
-                    ${menuHTML}
-                </div>
-
-                <!-- Warning / Menu Notes -->
-                ${location['Menu Notes'] ? `
-                    <div class="bg-yellow-50 p-3 rounded-lg border border-yellow-200 mt-4 flex items-start space-x-2">
-                        <svg class="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        <p class="text-sm text-yellow-800 italic">${location['Menu Notes']}</p>
-                    </div>
+                ${data.Address ? `
+                    <a href="https://maps.google.com/?q=${encodeURIComponent(data.Address)}" target="_blank" class="group flex items-start gap-3 text-sm text-gray-600 hover:text-blue-600 mb-2 transition-colors p-3 rounded-xl hover:bg-blue-50">
+                        <i data-lucide="navigation" class="w-5 h-5 text-gray-400 group-hover:text-blue-500 flex-shrink-0"></i>
+                        <span class="leading-tight pt-0.5">${data.Address} <span class="text-xs text-blue-500 font-medium block mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Open in Google Maps &rarr;</span></span>
+                    </a>
                 ` : ''}
-            </div>
-        `;
 
-        // Show modal with animation
-        modal.classList.remove('opacity-0', 'pointer-events-none');
-        content.classList.remove('translate-y-full', 'sm:translate-y-10');
-        content.classList.add('translate-y-0', 'sm:translate-y-0');
-    }
+                ${notesHtml}
+                ${menuNotesHtml}
+                ${formattedMenu}
+                
+                <div class="h-8"></div> <!-- Scroll padding -->
+            `;
 
-    function closeModal() {
-        const modal = document.getElementById('detail-modal');
-        const content = document.getElementById('detail-content');
-        
-        // Hide modal with animation
-        content.classList.remove('translate-y-0', 'sm:translate-y-0');
-        content.classList.add('translate-y-full', 'sm:translate-y-10');
-        modal.classList.add('opacity-0', 'pointer-events-none');
-    }
-
-    // Close modal if user clicks outside the content window
-    document.getElementById('detail-modal').addEventListener('click', function(e) {
-        if (e.target === this) {
-            closeModal();
+            lucide.createIcons(); // Re-initialize icons in the dynamically added HTML
+            
+            // Slide up animation
+            bottomSheet.classList.remove('sheet-closed');
+            bottomSheet.classList.add('sheet-open');
         }
-    });
 
-</script>
+        // Kick off the script by fetching the file
+        fetchCSVData();
+    </script>
 </body>
 </html>
