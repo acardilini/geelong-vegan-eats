@@ -119,7 +119,7 @@
                 <i data-lucide="file-question" class="w-8 h-8 text-amber-600"></i>
             </div>
             <h2 class="text-xl font-bold mb-2 text-gray-800">Data File Needed</h2>
-            <p class="text-gray-600 mb-6 text-sm">We couldn't automatically locate <strong>Geelong and Surrounds Vegan Eats Data - Sheet1.csv</strong>. Please select it manually to continue.</p>
+            <p class="text-gray-600 mb-6 text-sm">We couldn't automatically locate <strong>data.csv</strong>. Please select it manually to continue.</p>
             <label class="block w-full cursor-pointer bg-green-50 hover:bg-green-100 border-2 border-dashed border-green-300 rounded-2xl p-4 transition-colors">
                 <span class="text-green-700 font-semibold text-sm">Browse for CSV File</span>
                 <input type="file" id="csv-file-input" accept=".csv" class="hidden">
@@ -192,9 +192,22 @@
         // 3. Load Data
         async function fetchCSVData() {
             try {
-                // Attempt to fetch file from same directory context
-                const response = await fetch('Geelong and Surrounds Vegan Eats Data - Sheet1.csv');
-                if (!response.ok) throw new Error('File not found');
+                // Attempt 1: Try locally, bypassing browser cache
+                let response = await fetch('./data.csv?v=' + new Date().getTime());
+                
+                // Attempt 2: If local fails (GitHub Pages lag), fetch directly from GitHub 'main' branch
+                if (!response.ok) {
+                    console.log("Local fetch failed, trying GitHub raw URL...");
+                    response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/main/data.csv');
+                }
+                
+                // Attempt 3: Try 'master' branch just in case your default branch isn't 'main'
+                if (!response.ok) {
+                    response = await fetch('https://raw.githubusercontent.com/acardilini/geelong-vegan-eats/master/data.csv');
+                }
+
+                if (!response.ok) throw new Error('File not found in any location');
+                
                 const csvText = await response.text();
                 processCSV(csvText);
             } catch (error) {
